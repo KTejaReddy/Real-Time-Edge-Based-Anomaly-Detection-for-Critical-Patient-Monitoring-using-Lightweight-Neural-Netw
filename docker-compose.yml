@@ -1,0 +1,84 @@
+version: "3.9"
+
+# =============================================================
+# EdgeCare IoT Platform - Enterprise Compose Stack
+# =============================================================
+# frontend  -> React SPA (Vite build, served by nginx)
+# backend   -> FastAPI REST + WebSocket API (Edge AI inference)
+# mqtt      -> Eclipse Mosquitto broker (IoT gateway ingress)
+# postgres  -> Primary relational store
+# redis     -> Cache + pub/sub for real-time fan-out
+# =============================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: edgecare
+      POSTGRES_PASSWORD: edgecare
+      POSTGRES_DB: edgecare
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edgecare"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqttdata:/mosquitto/data
+      - mqttlog:/mosquitto/log
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://edgecare:edgecare@postgres:5432/edgecare
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: change-me-in-production
+      MQTT_BROKER: mqtt://mqtt:1883
+      APP_ENV: production
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mqtt:
+        condition: service_started
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m app.db.seed --count 40 &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  mqttdata:
+  mqttlog:

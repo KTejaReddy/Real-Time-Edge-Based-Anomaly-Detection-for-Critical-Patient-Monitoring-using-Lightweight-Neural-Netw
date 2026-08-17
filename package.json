@@ -1,0 +1,17 @@
+{
+  "name": "edgecare-iot-platform",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Real-Time Edge-Based Anomaly Detection for Critical Patient Monitoring using Lightweight Neural Networks",
+  "scripts": {
+    "dev": "cd frontend && npm run dev",
+    "build": "cd frontend && npm run build",
+    "preview": "cd frontend && npm run preview",
+    "typecheck": "cd frontend && npm run typecheck",
+    "backend": "cd backend && uvicorn app.main:app --reload --port 8000",
+    "simulate": "cd iot-simulator && python simulator.py --patients 20 --mqtt-broker localhost:1883 --ws-url http://localhost:8000"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
